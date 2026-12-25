@@ -116,7 +116,13 @@ export async function pruneOldCycles(matchId, currentCycle, keepCycles = KEEP_CY
   return result.deletedCount ?? 0;
 }
 
-export async function stepMatch(matchId, delivery) {
+const matchQueues = new Map();
+
+export async function matchExists(matchId) {
+  return Boolean(await Match.exists({ _id: matchId }));
+}
+
+async function runStepMatch(matchId, delivery) {
   const match = await ensureMatch(matchId);
   const seq = match.lastSeq + 1;
   const { state: nextState, ball } = applyDelivery(match.state, delivery);
@@ -170,6 +176,17 @@ export async function stepMatch(matchId, delivery) {
     inningsEnded: ball.inningsEnded,
     reason: ball.reason,
   };
+}
+
+export function stepMatch(matchId, delivery) {
+  const prev = matchQueues.get(matchId) ?? Promise.resolve();
+  const next = prev.catch(() => {}).then(() => runStepMatch(matchId, delivery));
+  matchQueues.set(matchId, next);
+  return next.finally(() => {
+    if (matchQueues.get(matchId) === next) {
+      matchQueues.delete(matchId);
+    }
+  });
 }
 
 export async function listMatches() {
