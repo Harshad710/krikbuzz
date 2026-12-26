@@ -83,3 +83,7 @@ export async function fetchChats(matchId) {
 export function postChatMessage(matchId, text, token) {
   return postJson(`/api/matches/${encodeURIComponent(matchId)}/chat`, { text }, token);
 }
+
+export function askMatchQuestion(matchId, question, token) {
+  return postJson(`/api/matches/${encodeURIComponent(matchId)}/ask`, { question }, token);
+}

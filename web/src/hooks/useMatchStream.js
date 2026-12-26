@@ -174,6 +174,16 @@ export function useMatchStream() {
           return;
         }
 
+        // Commentary updates patch the matching ball row without affecting lastSeenSeq.
+        if (msg.type === 'commentary' && typeof msg.seq === 'number' && typeof msg.text === 'string') {
+          const existing = ballsMapRef.current.get(msg.seq);
+          if (existing) {
+            ballsMapRef.current.set(msg.seq, { ...existing, commentary: msg.text });
+            setBalls(sortNewestFirst(ballsMapRef.current));
+          }
+          return;
+        }
+
         if (msg.type !== 'ball' || typeof msg.seq !== 'number') return;
 
         // Ignore already-seen or stale balls

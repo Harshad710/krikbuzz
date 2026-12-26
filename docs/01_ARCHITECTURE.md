@@ -63,11 +63,11 @@ Only the next over is open, and the match API returns it as nextOver {innings, o
 ## AI: free quota is the main constraint
 28,800 balls/day; Gemini free tier reportedly ~20/day on Flash and ~500/day on Flash-Lite. So never call once per ball.
 - Provider chain: Gemini Flash-Lite -> Groq (gpt-oss-20b) -> code template. Model names in env vars.
-- The simulator plans one over ahead (server-only), and ONE LLM call writes commentary for that over, so lines are ready as balls are bowled.
-- Call the LLM only when someone is watching (open socket or recent request); otherwise use the template.
-- Input is ball data only. Reject any line containing a number not in the data and use the template.
-- Commentary goes out with the ball if ready, else as {type:"commentary", seq, text}. The feed never waits.
-- A match reset or admin simulate discards the planned over.
+- Save a pure `templateLine(ball)` with every ball so commentary is never empty.
+- When an over or innings ends, and at least one WebSocket client is connected, fire ONE unawaited LLM call (8 s timeout; default stays 2.5 s) returning JSON `{"<seq>": "<line>"}` for that over's balls.
+- Call the LLM only when at least one WS client is watching; otherwise keep the template.
+- Input is ball data only. Reject any line containing a number not in that ball's data and keep the template.
+- Save accepted lines and broadcast `{type:"commentary", seq, text}` without changing `lastSentSeq` / `lastSeq`. The ball queue and feed never wait.
 
 ## Ask the match
 question -> pick ONE whitelisted query (regex first, LLM classifier as fallback) -> code computes from DB -> answer built from a template.

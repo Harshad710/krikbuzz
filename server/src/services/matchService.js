@@ -8,10 +8,17 @@ import {
 } from '../engine/scoring.js';
 import { Ball } from '../models/ball.js';
 import { Match } from '../models/match.js';
+import { templateLine } from './commentaryService.js';
 import { scoreOverPredictions, voidUnplayedOvers } from './predictionService.js';
 
 export const DEMO_MATCH_ID = 'demo';
 export const KEEP_CYCLES = 10;
+
+let overCompleteHandler = null;
+
+export function setOverCompleteHandler(fn) {
+  overCompleteHandler = fn;
+}
 
 export function resolvePredictionCycle(match, nextOver) {
   if (nextOver.innings === 1 && nextOver.over === 1 && match.innings === 2) {
@@ -151,7 +158,7 @@ async function runStepMatch(matchId, delivery) {
       extraType: ball.extraType,
       wicket: ball.wicket,
       scoreAfter: ball.scoreAfter,
-      commentary: null,
+      commentary: templateLine(ball),
     });
   } catch (err) {
     if (err?.code === 11000) {
@@ -188,6 +195,14 @@ async function runStepMatch(matchId, delivery) {
     } catch (err) {
       console.error('Prediction voiding failed:', err.message);
     }
+  }
+
+  // Never await commentary inside the ball queue or delay ball broadcast.
+  if ((!nextState.overStarted || ball.inningsEnded) && overCompleteHandler) {
+    const info = { matchId, cycle: ball.cycle, innings: ball.innings, over: ball.over };
+    Promise.resolve()
+      .then(() => overCompleteHandler(info))
+      .catch((err) => console.error('Commentary task failed:', err.message));
   }
 
   if (nextState.cycle > match.cycle) {

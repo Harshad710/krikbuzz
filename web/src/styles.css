@@ -384,6 +384,15 @@ body {
   min-width: 0;
 }
 
+.ask-answer {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 0.88rem;
+}
+
 .scoreboard {
   display: grid;
   gap: 12px;

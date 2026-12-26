@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { DEMO_MATCH_ID, fetchLeaderboard, fetchMyPredictions } from './api.js';
+import AskPanel from './components/AskPanel.jsx';
 import AuthPanel from './components/AuthPanel.jsx';
 import BallFeed from './components/BallFeed.jsx';
 import ChatPanel from './components/ChatPanel.jsx';
@@ -129,6 +130,7 @@ export default function App() {
               onSubmitted={refreshPredictions}
             />
             <Leaderboard entries={leaderboard} />
+            <AskPanel auth={auth} />
             <ChatPanel
               auth={auth}
               messages={chatMessages}
