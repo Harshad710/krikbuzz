@@ -1,6 +1,10 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { DEMO_MATCH_ID, fetchLeaderboard, fetchMyPredictions } from './api.js';
 import AuthPanel from './components/AuthPanel.jsx';
 import BallFeed from './components/BallFeed.jsx';
+import ChatPanel from './components/ChatPanel.jsx';
+import Leaderboard from './components/Leaderboard.jsx';
+import PredictionPanel from './components/PredictionPanel.jsx';
 import Scoreboard from './components/Scoreboard.jsx';
 import { useMatchStream } from './hooks/useMatchStream.js';
 
@@ -23,8 +27,45 @@ function readStoredAuth() {
 }
 
 export default function App() {
-  const { match, balls, loading, error, status, retry } = useMatchStream();
+  const {
+    match,
+    balls,
+    loading,
+    error,
+    status,
+    overEvent,
+    chatMessages,
+    chatLoading,
+    chatError,
+    retry,
+  } = useMatchStream();
   const [auth, setAuth] = useState(readStoredAuth);
+  const [leaderboard, setLeaderboard] = useState([]);
+  const [myPredictions, setMyPredictions] = useState([]);
+
+  const refreshPredictions = useCallback(async () => {
+    try {
+      const lb = await fetchLeaderboard(DEMO_MATCH_ID);
+      setLeaderboard(lb);
+    } catch {
+      // keep existing leaderboard on transient error
+    }
+
+    if (auth?.token) {
+      try {
+        const mine = await fetchMyPredictions(DEMO_MATCH_ID, auth.token);
+        setMyPredictions(mine);
+      } catch {
+        // keep existing picks
+      }
+    } else {
+      setMyPredictions([]);
+    }
+  }, [auth?.token]);
+
+  useEffect(() => {
+    refreshPredictions();
+  }, [refreshPredictions, overEvent]);
 
   function handleAuthChange(data) {
     setAuth(data);
@@ -37,6 +78,7 @@ export default function App() {
 
   function handleLogout() {
     setAuth(null);
+    setMyPredictions([]);
     try {
       window.localStorage.removeItem(AUTH_STORAGE_KEY);
     } catch {
@@ -80,6 +122,19 @@ export default function App() {
               </p>
             )}
             <Scoreboard match={match} />
+            <PredictionPanel
+              match={match}
+              auth={auth}
+              myPredictions={myPredictions}
+              onSubmitted={refreshPredictions}
+            />
+            <Leaderboard entries={leaderboard} />
+            <ChatPanel
+              auth={auth}
+              messages={chatMessages}
+              loading={chatLoading}
+              error={chatError}
+            />
             <BallFeed balls={balls} />
           </>
         )}

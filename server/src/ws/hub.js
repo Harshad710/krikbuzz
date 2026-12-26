@@ -185,6 +185,19 @@ export function createWsHub({
     }
   }
 
+  function broadcastChat(matchId, message) {
+    const set = clientsByMatch.get(matchId);
+    if (!set || set.size === 0) return;
+
+    // Chat does not use ball seq and must not alter client.lastSentSeq.
+    const payload = JSON.stringify({ type: 'chat', ...message });
+    for (const client of set) {
+      if (client.ws.readyState === WebSocket.OPEN) {
+        client.ws.send(payload);
+      }
+    }
+  }
+
   function getClientCount(matchId) {
     if (matchId !== undefined) {
       return clientsByMatch.get(matchId)?.size ?? 0;
@@ -208,5 +221,5 @@ export function createWsHub({
     return new Promise((resolve) => wss.close(resolve));
   }
 
-  return { wss, broadcastBall, getClientCount, close };
+  return { wss, broadcastBall, broadcastChat, getClientCount, close };
 }

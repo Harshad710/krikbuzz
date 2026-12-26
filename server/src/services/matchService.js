@@ -8,9 +8,17 @@ import {
 } from '../engine/scoring.js';
 import { Ball } from '../models/ball.js';
 import { Match } from '../models/match.js';
+import { scoreOverPredictions, voidUnplayedOvers } from './predictionService.js';
 
 export const DEMO_MATCH_ID = 'demo';
 export const KEEP_CYCLES = 10;
+
+export function resolvePredictionCycle(match, nextOver) {
+  if (nextOver.innings === 1 && nextOver.over === 1 && match.innings === 2) {
+    return match.cycle + 1;
+  }
+  return match.cycle;
+}
 
 export function getNextOver(state) {
   const currentOver = Math.floor(state.legalBalls / BALLS_PER_OVER) + 1;
@@ -166,6 +174,22 @@ async function runStepMatch(matchId, delivery) {
     }
   );
 
+  if (!nextState.overStarted) {
+    try {
+      await scoreOverPredictions(matchId, ball.cycle, ball.innings, ball.over);
+    } catch (err) {
+      console.error('Prediction scoring failed:', err.message);
+    }
+  }
+
+  if (ball.inningsEnded) {
+    try {
+      await voidUnplayedOvers(matchId, ball.cycle, ball.innings, ball.over);
+    } catch (err) {
+      console.error('Prediction voiding failed:', err.message);
+    }
+  }
+
   if (nextState.cycle > match.cycle) {
     await pruneOldCycles(matchId, nextState.cycle);
   }
@@ -178,15 +202,19 @@ async function runStepMatch(matchId, delivery) {
   };
 }
 
-export function stepMatch(matchId, delivery) {
+export function runInMatchQueue(matchId, fn) {
   const prev = matchQueues.get(matchId) ?? Promise.resolve();
-  const next = prev.catch(() => {}).then(() => runStepMatch(matchId, delivery));
+  const next = prev.catch(() => {}).then(fn);
   matchQueues.set(matchId, next);
   return next.finally(() => {
     if (matchQueues.get(matchId) === next) {
       matchQueues.delete(matchId);
     }
   });
+}
+
+export function stepMatch(matchId, delivery) {
+  return runInMatchQueue(matchId, () => runStepMatch(matchId, delivery));
 }
 
 export async function listMatches() {

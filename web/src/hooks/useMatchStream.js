@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DEMO_MATCH_ID, fetchBallsSince, fetchDemoMatch } from '../api.js';
+import { DEMO_MATCH_ID, fetchBallsSince, fetchChats, fetchDemoMatch } from '../api.js';
 
 const HISTORY_WINDOW = 30;
 const BASE_DELAY_MS = 1000;
@@ -26,6 +26,10 @@ export function useMatchStream() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [status, setStatus] = useState('connecting'); // connecting | live | reconnecting | error
+  const [overEvent, setOverEvent] = useState(0);
+  const [chatMessages, setChatMessages] = useState([]);
+  const [chatLoading, setChatLoading] = useState(true);
+  const [chatError, setChatError] = useState(null);
   const [retryToken, setRetryToken] = useState(0);
 
   const mountedRef = useRef(true);
@@ -69,8 +73,16 @@ export function useMatchStream() {
 
       if (ball.seq > stateLastSeqRef.current) {
         const current = matchRef.current;
+        const prevLegal = current?.state?.legalBalls ?? 0;
+        const nextLegal = ball.scoreAfter?.legalBalls ?? prevLegal;
+        const overTransition =
+          (current && (ball.innings !== current.innings || ball.cycle !== current.cycle)) ||
+          (current && !current.state?.overStarted) ||
+          (nextLegal > prevLegal && nextLegal % 6 === 0);
+
         if (current && (ball.innings !== current.innings || ball.cycle !== current.cycle)) {
           refetchMatch();
+          setOverEvent((n) => n + 1);
         } else if (current && ball.scoreAfter) {
           const updated = {
             ...current,
@@ -85,11 +97,17 @@ export function useMatchStream() {
               legalBalls: ball.scoreAfter.legalBalls,
               striker: ball.striker,
               bowler: ball.bowler,
+              overStarted: nextLegal % 6 !== 0,
             },
           };
           matchRef.current = updated;
           stateLastSeqRef.current = ball.seq;
           setMatch(updated);
+
+          if (overTransition) {
+            refetchMatch();
+            setOverEvent((n) => n + 1);
+          }
         }
       }
     },
@@ -146,6 +164,16 @@ export function useMatchStream() {
         } catch {
           return;
         }
+
+        // Chat messages bypass the ball seq filter and never affect lastSeenSeq.
+        if (msg.type === 'chat') {
+          setChatMessages((prev) => {
+            if (msg.id && prev.some((m) => m.id === msg.id)) return prev;
+            return [...prev, msg].slice(-50);
+          });
+          return;
+        }
+
         if (msg.type !== 'ball' || typeof msg.seq !== 'number') return;
 
         // Ignore already-seen or stale balls
@@ -202,6 +230,20 @@ export function useMatchStream() {
         const initialSince = Math.max(0, (initialMatch.lastSeq ?? 0) - HISTORY_WINDOW);
         lastSeenRef.current = initialSince;
 
+        setChatLoading(true);
+        setChatError(null);
+        fetchChats(DEMO_MATCH_ID)
+          .then((msgs) => {
+            if (closedByCleanup || !mountedRef.current) return;
+            setChatMessages(msgs);
+            setChatLoading(false);
+          })
+          .catch((err) => {
+            if (closedByCleanup || !mountedRef.current) return;
+            setChatError(err.message || 'Unable to load chat.');
+            setChatLoading(false);
+          });
+
         setLoading(false);
         connect(initialSince);
       } catch (err) {
@@ -226,5 +268,16 @@ export function useMatchStream() {
     };
   }, [applyBall, fillGap, retryToken, updateMatchFromServer]);
 
-  return { match, balls, loading, error, status, retry };
+  return {
+    match,
+    balls,
+    loading,
+    error,
+    status,
+    overEvent,
+    chatMessages,
+    chatLoading,
+    chatError,
+    retry,
+  };
 }
