@@ -63,7 +63,7 @@ From [server/.env.example](server/.env.example) (loaded locally via Node's `--en
 ## Test Logins (Placeholders)
 
 - Fan account: `testB@gmail.com` / `testB123` (create via `POST /api/auth/signup` or the UI)
-- Admin account: `admin@krikbuzz.local` / `krikbuzz-admin` (seeded automatically on startup when set in env)
+- Admin account: `admin@krikbuzz.local` / `Admin@123` (seeded automatically on startup when set in env)
 
 ## Test Commands
 
